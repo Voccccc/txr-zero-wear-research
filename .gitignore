@@ -1,0 +1,22 @@
+# game data / dumps — never commit
+*.iso
+*.bin
+*.ps2
+*.img
+*.elf
+SLUS_201.89
+CDDATA.*
+cddata_*
+*_strings.txt
+
+# decompilation output / ghidra projects
+decomp*/
+ghidra_proj*/
+ghidra_scripts/
+
+# emulator bits (BIOS, memory cards, logs, pnach copies)
+pcsx2/
+__pycache__/
+*.pyc
+*.log
+*.bak

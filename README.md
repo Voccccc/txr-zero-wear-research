@@ -1,0 +1,106 @@
+# Tokyo Xtreme Racer Zero (PS2) — wear, part unlocks & cheat research
+
+Reverse-engineering notes and cheats for **Tokyo Xtreme Racer Zero (USA)**
+(`SLUS-20189`, PCSX2 CRC `C1760287`), plus the generic tooling used to get
+there (ISO9660 reader, PCSX2 PINE client, keyboard injector, Ghidra dump
+helpers, MIPS reference finder).
+
+No game data is included in this repository: no ISO, no ELF, no extracted
+files, no save files.
+
+## What was found
+
+* **Wear exists but is invisible.** There is no wear meter or rating in the
+  UI. Two hidden states are computed every frame from the distance driven
+  since the session started (metres, `car+0x7E8`), reset when you return to
+  the garage:
+  * **Tires** — `grip = base − rate · dist / 10000`, floored at 1.7. Base and
+    rate come from per-wheel grade shorts and a 5×7 class table at `0x277EB0`.
+  * **Engine** — `wear = 0.29 · dist / 30000` (maxes out at ~18.6 mi), and
+    engine output = `(1 − wear) · torque(rpm)`. The 0.29 comes from the
+    `"YUSOMG"` byte table at `0x3758E0`; the multi-tier table at `0x3758D8`
+    is dead code for the player.
+* **Parts are gated by two things**: progress bytes `0x37FD64..0x37FD6F`
+  (advanced by beating rival bosses) and the car's saved odometer (over
+  2,999,999 m it forces engine 7 / exhaust 8 / body 5). `FUN_00212600`
+  (`0x212600`) turns those into the shop's per-category max level with a
+  clamp table.
+* **Turbo boost does not affect wear.** Boost only reshapes the torque curve
+  in `FUN_00164080`/`FUN_001627C0` (capped +50 %); the wear formulas have no
+  boost input.
+
+Full write-up with addresses, formulas, tables and verification data:
+**[docs/wear-and-parts.md](docs/wear-and-parts.md)**.
+
+## Cheats
+
+| File | Target | Contents |
+|---|---|---|
+| `cheats/SLUS-20189_C1760287.pnach` | PCSX2 2.x | No Tire Wear, No Engine/Performance Wear, All Parts Available |
+| `cheats/SLUS_201.89.cht` | PS2RD / OPL (`CHT/SLUS_201.89.cht`) | same three cheats in raw `ADDR VALUE` format |
+
+| Cheat | Effect | What it patches |
+|---|---|---|
+| No Tire Wear | grip never degrades | 4× `10000.0f` divisor loads in `FUN_0015E910` → `1e9f` |
+| No Engine / Performance Wear | engine wear stays 0 | `30000.0f` load at `0x15E918` → `1e9f` |
+| All Parts Available | every tune category at its max level in the PARTS SHOP | 16 `lbu a0,…` at `0x21265C..0x21292C` → `addiu a0,zero,0xFF` |
+
+All three are **code patches** — no save data, no progress bytes and no
+memory-card contents are touched, so they are temporary (RAM only) and load
+validation is unaffected. For the `.cht`, put your master/enable code (9-type
+line) at the top of the file; the cheat lines need nothing else.
+
+PCSX2 notes: cheats must be unbracketed lines in the pnach (the `[group]`
+form with `[Cheats] Enable=[...]` did not apply in 2.8.2 testing);
+`[EmuCore] EnableCheats = true` must be set.
+
+## Tools (`tools/`)
+
+| Script | Purpose |
+|---|---|
+| `ps2iso.py` | minimal ISO9660 reader (list / extract ELF + data files from a PS2 ISO) |
+| `pine.py` | PCSX2 PINE IPC client (read/write EE memory over TCP 28011) |
+| `snap.py` | snapshot EE RAM through PINE |
+| `keys.py` | `SendInput` scancode key injector for driving PCSX2 with the keyboard |
+| `find_carstruct.py` | scan a RAM snapshot for the player car struct (wear block heuristics) |
+| `findrefs.py` | scan a MIPS LE binary for `lui`+`addiu`/`ori` loads that build given VAs |
+| `disasm_range.py` | disassemble a VA range of the ELF (capstone), optionally flag float constants |
+| `pseudo.py` | query a decompilation dump (get / callers / search / list) |
+| `dump_all.py` + `gh.py` | decompile every function of a Ghidra project via PyGhidra into `pseudo.c` |
+
+Dependencies: `keys.py` is Windows-only (`SendInput`); `findrefs.py` and
+`disasm_range.py` need `capstone`; `dump_all.py` needs PyGhidra + Ghidra;
+the rest is standard library.
+
+Typical workflow:
+
+```bash
+$PY tools/ps2iso.py "Tokyo Xtreme Racer - Zero (USA).iso" SLUS_201.89 SLUS_201.89
+# Ghidra: import SLUS_201.89 as MIPS:LE:64:default into project "txrzero"
+$PY tools/dump_all.py                 # writes decomp/pseudo.c + funcs.txt
+$PY tools/pseudo.py decomp/pseudo.c get FUN_0015e910
+$PY tools/disasm_range.py SLUS_201.89 0xFFF80 0x15e910 0x188 0x461c4000,0x46ea6000,0x3fd9999a
+$PY tools/findrefs.py SLUS_201.89 0xFFF80 0x371590
+```
+
+`SLUS_201.89` maps VA = file offset + `0xFFF80`; use that as the base offset argument
+for the two MIPS scripts. Run a PCSX2 instance with PINE enabled for the
+`pine.py`/`snap.py` based helpers.
+
+## Verification
+
+* Unpatched live reads: dist 343 m → grip 2.7392, engine wear 0.00332;
+  dist 2,053 m → grip 2.71374, engine wear 0.01984 (matches the formulas).
+* With the wear patch: `0x15E918 == 0x3C034E6E` in RAM; after 227 m grip was
+  still 2.7444 (base) and engine wear 0.0.
+* With the parts patch: `0x21265C == 0x240400FF` in RAM while the save's
+  progress bytes stayed at their original values. The shop list itself was
+  not visually re-checked in the emulator (the garage icon strip never got
+  navigated to PARTS SHOP via injected keys), so that one rests on the code
+  reading of `FUN_00212600`.
+
+## License
+
+* Scripts in `tools/` — **GPL-3.0-or-later** (see `LICENSE`).
+* Docs (`docs/`, this README) and cheat files (`cheats/`) — **CC0-1.0**
+  (public domain dedication).

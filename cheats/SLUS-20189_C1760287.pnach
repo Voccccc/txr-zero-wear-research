@@ -1,0 +1,37 @@
+gametitle=Tokyo Xtreme Racer Zero (USA) (SLUS-20189)
+comment=Wear is computed in FUN_0015e910: tire grip = base - rate*dist/10000 ; engine wear = max*dist/30000.
+comment=These unbracketed lines change the 10000.0f and 30000.0f divisors in FUN_0015e910 to 1e9f, so wear stays ~0 for any car.
+
+// No Tire Wear (grip stays at base: four 10000.0f divisor loads -> 1e9f)
+patch=0,EE,0015E968,word,3C034E6E
+patch=0,EE,0015E96C,word,34636B28
+patch=0,EE,0015E9B4,word,3C034E6E
+patch=0,EE,0015E9B8,word,34636B28
+patch=0,EE,0015EA00,word,3C034E6E
+patch=0,EE,0015EA04,word,34636B28
+patch=0,EE,0015EA4C,word,3C034E6E
+patch=0,EE,0015EA50,word,34636B28
+
+// No Engine / Performance Wear (30000.0f divisor/limit load -> 1e9f)
+patch=0,EE,0015E918,word,3C034E6E
+patch=0,EE,0015E91C,word,34636B28
+
+
+// All parts available in the PARTS SHOP: FUN_00212600 reads the per-category progress bytes at 0x37FD64..0x37FD6F
+// and clamps them to the category max. Replace each lbu a0,ofs(s0) with addiu a0,zero,0xFF -> max level for every category.
+patch=0,EE,0021265C,word,240400FF
+patch=0,EE,0021268C,word,240400FF
+patch=0,EE,002126BC,word,240400FF
+patch=0,EE,002126EC,word,240400FF
+patch=0,EE,0021271C,word,240400FF
+patch=0,EE,0021274C,word,240400FF
+patch=0,EE,0021277C,word,240400FF
+patch=0,EE,002127AC,word,240400FF
+patch=0,EE,002127DC,word,240400FF
+patch=0,EE,0021280C,word,240400FF
+patch=0,EE,0021283C,word,240400FF
+patch=0,EE,0021286C,word,240400FF
+patch=0,EE,0021289C,word,240400FF
+patch=0,EE,002128CC,word,240400FF
+patch=0,EE,002128FC,word,240400FF
+patch=0,EE,0021292C,word,240400FF

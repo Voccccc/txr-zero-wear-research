@@ -1,0 +1,216 @@
+# Tokyo Xtreme Racer Zero (USA, SLUS-20189) — wear, part unlocks, notes
+
+All addresses are EE (Emotion Engine) virtual addresses for the USA build.
+ELF: `SLUS_201.89` (2,580,016 bytes, loaded at `0x00100000`, stripped);
+PCSX2 game CRC `C1760287`. File offset = VA − 0xFFF80.
+
+Everything below was read out of the decompiled code (Ghidra, imported as
+`MIPS:LE:64:default`) and confirmed in a live PCSX2 memory session through
+PINE. Nothing in the game exposes these values to the player: there is no
+wear meter and no wear rating in the UI. (The garage "battle name" label is a
+driving-style rating, not wear.)
+
+---
+
+## 1. Wear system
+
+Both wear states are driven purely by **distance driven since the current
+session started**, in metres, stored in the player car struct.
+
+### Session distance
+
+| field | type | meaning |
+|---|---|---|
+| `car+0x7E4` | f32 | metre remainder |
+| `car+0x7E8` | u32 | distance this session, whole metres (= index `0x1FA`) |
+
+`FUN_00182D60` (assembly at `0x182E20`..`0x182E50`) does, per frame:
+
+```
+car+0x7E4 += speed(m/s) / 60
+car+0x7E8 += (int) car+0x7E4
+```
+
+`FUN_00160C50` zeroes `+0x7E4`, `+0x7E8` and friends when the session resets
+(returning to the garage), so wear is per night / per session and is not
+stored in the save file. `FUN_00182D60` also adds the same delta to globals
+`0x37DC60` (odometer, metres) and `0x37DDB8` (second mileage counter) — those
+two are the persistent/unlock mileages (see §2).
+
+### Tires
+
+Set up by `FUN_0015E210`, recomputed every frame by `FUN_0015E910`:
+
+| field | meaning |
+|---|---|
+| `car+0x394..+0x3A0` | base grip per wheel = `short[car+0x300..0x306] * 0.029838707 + 1.7` |
+| `car+0x3A4..+0x3B0` | wear rate per wheel = `0x277EB0[row][tire_class] * 0.925/31` |
+| `car+0x334..+0x340` | live grip (read by `FUN_0015CFB0`, lateral limit) |
+| `car+0x300..+0x306` | grip grade per wheel (shorts) |
+
+```
+grip_i = base_i − rate_i * dist / 10000        (clamped to a floor of 1.7)
+```
+
+Wear-rate table at `0x277EB0` (byte rows: chassis layout × tire class):
+
+```
+1 1 2 2 3 4 5
+1 1 2 2 3 4 5
+1 2 3 3 4 5 6
+2 3 3 4 5 6 8
+3 4 4 5 6 8 10
+```
+
+Each unit = 0.0298387. Tested car (Skyline, grade 35 ×4): base 2.7444, rate
+0.14919 per wheel → −0.14919 grip per 10 km, floor 1.7 after ~70 km.
+
+### Engine / "performance" wear
+
+| field | meaning |
+|---|---|
+| `car+0x3B4` | wear fraction, 0 .. max |
+| `car+0x3B8` | max wear for this car |
+| `car+0x064` | power index used for the max-wear tier lookup |
+| `car+0x044 / +0x046` | redline rpm / min rpm |
+| `car+0x048..` | torque curve, 129 floats (read by `FUN_0015CED0`) |
+
+```
+wear  = maxWear * dist / 30000        (clamped at maxWear for dist >= 30,000 m)
+output+0x14 = (1 − wear) * torque(rpm) * [1.3 if car+8 & 2]
+```
+
+Applied in `FUN_0015A5C0` (assembly `0x15A604`..`0x15A644`), called per frame
+from `FUN_0015F160`.
+
+`maxWear` comes from `FUN_0015E210`: a tier table at `0x3758D8` (byte
+thresholds 32,32,32,48,48,48,100,110,125,140,160,180,0xFF) indexed by
+`ratio = car+0x64 / (car+0x28+0x3c) * 100`. For the player `car+0x28+0x3c` is
+the same field as `car+0x64`, so `ratio` is always exactly 100 → tier 6 →
+byte `0x47` ('G') at `0x3758E0` ("YUSOMG" byte table) → `(100−71)/100 = 0.29`.
+So in practice **the player's engine wear cap is 29 % torque loss, reached at
+30,000 m ≈ 18.6 mi**. The other tiers are effectively dead code.
+
+### Verified live (unpatched)
+
+| dist | grip ×4 | engine wear |
+|---|---|---|
+| 343 m | 2.7392 | 0.00332 |
+| 2,053 m | 2.71374 | 0.01984 |
+
+(2.7444 − 0.14919·343/10000 = 2.73923 ; 0.29·343/30000 = 0.003316.)
+
+### Turbo boost and wear
+
+There is **no boost term in the wear code**. Boost is implemented in
+`FUN_00164080` / `FUN_001627C0` as a torque-curve multiplier built from the
+boost slider (`settings+0x29`, divided by 30) and the turbo part level
+(`settings+0x10`), capped at +50 %. Higher boost = more output, same wear
+rate; the absolute power lost to wear is larger because the base is larger.
+
+The 1.3× multiplier in `FUN_0015A5C0` is gated by `car+8 & 2`; that flag is
+clear while driving/revving and set in the garage screen state, so it is not
+the boost either. The in-game TURBO BOOST help text says higher boost makes
+performance degrade faster, but no code path does that — the feature was
+either cut or never wired to the wear formula. (The dead max-wear tier table
+in §1 suggests the wear model was simplified before shipping.)
+
+---
+
+## 2. Parts availability (PARTS SHOP unlock gating)
+
+`FUN_00212600` (`0x212600`) runs when the PARTS SHOP opens and fills the shop
+state's "max purchasable level per category" array at `state+0xE0..+0xF0` from
+progress bytes at `0x37FD64..0x37FD6F`, each clamped to a hard cap:
+
+| state off | progress byte | cap | category |
+|---|---|---|---|
+| +0xE0 | 0x37FD64 | 7 | engine |
+| +0xE1 | 0x37FD65 | 8 | exhaust / muffler |
+| +0xE2 | 0x37FD66 | 4 | transmission |
+| +0xE3 | 0x37FD67 | 4 | clutch / differential |
+| +0xE4 | 0x37FD69 | 9 | tire / brake / wheel |
+| +0xE5 | 0x37FD68 | 5 | suspension |
+| +0xE6 | 0x37FD6A | 5 | body / roll cage |
+| +0xE7 | 0x37FD6B | 5 | aero / dress-up category |
+| +0xE8 | 0x37FD6B | 2 | " |
+| +0xE9 | 0x37FD6D | 2 | " |
+| +0xEA | 0x37FD6B | 5 | " |
+| +0xEB | 0x37FD6B | 5 | " |
+| +0xEC | 0x37FD6B | 5 | " |
+| +0xED | 0x37FD6E | 2 | " |
+| +0xEE | 0x37FD6F | 1 | " |
+| +0xEF | 0x37FD6B | 1 | " |
+| +0xF0 | (constant 6) | — | — |
+
+The same function has the **mileage bonus**: if the saved per-car odometer
+(`*(DAT_0030566c*0xa0 + DAT_00305670*8000 + 0x305838)`) is greater than
+**2,999,999 m (= 3,000 km ≈ 1,864 mi)**, it forces engine 7, exhaust 8 and
+body 5 — exactly those category caps. The progress bytes advance as rival
+bosses are beaten, which is why aero/dress-up parts are boss-gated and the
+top power parts are mileage-gated.
+
+The test save (52 days, 3,624 mi) had `0x37FD64..` =
+`[5,5,3,4,3,8,3,3,2,2,2,1,…]` → engine 5/7, exhaust 5/8, transmission 3/4,
+clutch 4/4, tire 8/9, suspension 3/5, body 3/5.
+
+### The cheat
+
+Replace the 16 `lbu a0,ofs(s0)` loads at `0x21265C`..`0x21292C` with
+`addiu a0,zero,0xFF` (`0x240400FF`). Every read returns 0xFF and gets clamped
+to the category cap, so all categories sit at their maximum. It is a pure
+code patch: the progress bytes are never written, so the save image and the
+load-time validation are untouched and nothing is written to the memory card.
+
+Do **not** implement this by writing `0xFF` into `0x37FD64..` from a cheat:
+those bytes are part of the loaded save image. Writing them at boot makes the
+game fail its validation and show "Save data on the memory card (PS2) is
+broken. You need 100KB of free space to save. Do you wish to continue?" on
+CONTINUE, which blocks loading. Removing the writes makes the save load
+normally again.
+
+---
+
+## 3. Wear cheat details
+
+`FUN_0015E910` (392 bytes at `0x15E910`) contains the wear math. Patch the
+float divisor constants it loads:
+
+| constant | loaded at (lui + ori) | used for |
+|---|---|---|
+| `10000.0f` ×4 | 0x15E968/6C, 0x15E9B4/B8, 0x15EA00/04, 0x15EA4C/50 | tire wear divisor |
+| `30000.0f` | 0x15E918/1C | engine wear divisor / clamp limit |
+
+Setting each pair to `lui 0x4E6E` (`3C034E6E`) + `ori 0x6B28` (`34636B28`)
+builds `0x4E6E6B28` = 1e9f, so `dist / divisor` ≈ 0 and wear stays zero for
+every car. Verified in RAM (`0x15E918 == 0x3C034E6E`) and live: at dist 227 m
+grip stayed 2.7444 and engine wear 0.0 (unpatched at that distance they would
+be 2.7410 and 0.0022).
+
+Cheat files:
+
+* `cheats/SLUS-20189_C1760287.pnach` — PCSX2. Unbracketed lines (PCSX2 applies
+  them when `[EmuCore] EnableCheats = true`; bracketed `[group]` entries need
+  the `[Cheats] Enable=[...]` list and did not apply in the 2.8.2 test).
+  `place=0` patches run once at boot, which is enough for code patches.
+* `cheats/SLUS_201.89.cht` — PS2RD / OPL raw format (`ADDR VALUE`, both 8 hex
+  digits). Add your master/enable code (9-type line) at the top; the cheat
+  lines are plain 32-bit word writes and work the same way.
+
+---
+
+## 4. Other notes
+
+* `car`/player struct base in the tested save: `0x742380` (size `0xB60`),
+  reached from the task list pointer at `0x00375D3C` → node `0x73FBC0`
+  (+0x18 update fn `FUN_0015F160`, +0x20 size, +0x24 struct pointer).
+  On real hardware the base can differ per boot; derive it from the task list.
+* Persistent globals: `0x37DC60` odometer (metres), `0x37DDB8` second mileage
+  counter (both +157 m per 0.1-mi TRIP step), `0x37DD86` days, `0x37DD88`
+  money/10. Rival appearance checks in `FUN_00193EE0` test `0x37DDB8` against
+  2,000,000 / 5,000,000 m and `0x37DC60` against 50k / 200k / 1M / 3M m.
+* Dev leftovers in the retail ELF: i-mode test strings
+  (`http://sb0-test.genki.co.jp/CGI/f.f`, `DoCoMo/1.0/ex_ps_test01`), 23
+  `HWB_MODE_*` test-mode names with a table at `0x265700` and no code xrefs.
+* The US build is a localization of the JP *Shutokou Battle Zero* build; the
+  JP test/dev strings were left in the ELF.
