@@ -32,6 +32,10 @@ files, no save files.
 Full write-up with addresses, formulas, tables and verification data:
 **[docs/wear-and-parts.md](docs/wear-and-parts.md)**.
 
+## Prior observations and acknowledgments
+
+Credit to **Jahhoo**, whose Japanese-language [NA-only playthrough article](https://jahhoo.ldblog.jp/archives/36430937.html) (2024; [archived copies](https://web.archive.org/web/*/https://jahhoo.ldblog.jp/archives/36430937.html)) independently identified approximately 30 km of driving in a single in-game day as a point of noticeable engine deterioration and worsening tire grip. This empirical observation predates the present reverse-engineering research and closely matches the engine wear saturation distance of 30 km. The article did not establish the exact wear formula or a hard cap; those are documented by the executable analysis and live-memory verification in this repository.
+
 ## Cheats
 
 | File | Target | Contents |
