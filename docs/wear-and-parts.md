@@ -131,6 +131,13 @@ SHOP's engine category has a max level of 7 (see §2 clamp table), and the
 tier picked by the torque ratio follows that ladder — stock engine (level 0)
 is tier 0 (9 %), level 7 (the top engine part) is tier 6 (29 %).
 
+Because the ratio compares **total torque** (`car+0x64`, which includes every
+power part), other upgrades shift it too — a non-engine part can push a car
+up a tier. Measured: Skyline (model 29, stock 36.0) with **engine level 1 +
+exhaust level 8** has torque 46.33 → ratio 128.7 % → tier 3 → `car+0x3B8`
+read live as **0.17** (17 %); tire rate 0.05968/wheel → grip floor at
+~175 km.
+
 The race path is `FUN_00129530` → `FUN_00161820(car_slot, model_idx, ...)` →
 `FUN_0015E210(car, 0x2D8EA0 + model_idx*0x30C, ...)`. A second caller,
 `FUN_00196BC0` (called from `FUN_00197110` in garage/spec-sheet scenes 1
