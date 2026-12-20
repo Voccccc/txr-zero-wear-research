@@ -192,6 +192,9 @@ the boost either. The in-game TURBO BOOST help text says higher boost makes
 performance degrade faster, but the analyzed code does not implement that behavior. The reason for
 this discrepancy is unknown. The wear cap is fixed at spawn from the torque
 tier in §1 and does not change with the boost setting.
+In the tested builds the boost slider barely changes the torque index: fully
+tuned Skyline at minimum boost (1.0) read `car+0x64` = 111.59 vs 113.7
+before (≈2 %), still ratio 310 % → tier 6 → 29 %.
 
 ---
 
