@@ -126,6 +126,11 @@ So the wear cap scales with how heavily the engine is tuned:
   tier 0 → **0.09 read live from `car+0x3B8`** (tire grade 5 → base grip
   1.8492, rate 0.02984/wheel → grip floor 1.7 after 50,000 m).
 
+The seven tiers correspond to the seven engine upgrade levels: the PARTS
+SHOP's engine category has a max level of 7 (see §2 clamp table), and the
+tier picked by the torque ratio follows that ladder — stock engine (level 0)
+is tier 0 (9 %), level 7 (the top engine part) is tier 6 (29 %).
+
 The race path is `FUN_00129530` → `FUN_00161820(car_slot, model_idx, ...)` →
 `FUN_0015E210(car, 0x2D8EA0 + model_idx*0x30C, ...)`. A second caller,
 `FUN_00196BC0` (called from `FUN_00197110` in garage/spec-sheet scenes 1
