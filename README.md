@@ -18,15 +18,15 @@ files, no save files.
     rate come from per-wheel grade shorts and a 5×7 class table at `0x277EB0`.
   * **Engine** — `wear = maxWear · dist / 30000` (maxes out at ~18.6 mi), and
     engine output = `(1 − wear) · torque(rpm)`. `maxWear` is one of 7 tiers
-    (9 / 11 / 15 / 17 / 21 / 23 / 29 %) picked from bytes `"[YUSOMG"` at
-    `0x3758E0` by comparing the car's torque index (`car+0x64`, kgf·m)
-    against the model's stock torque stored at `0x2D8EA0 + model·0x30C +
-    0x3C` (thresholds 100/110/125/140/160/180 % at `0x3758D8`). The seven
-    tiers line up with the seven engine upgrade levels (the engine category's
-    level cap is 7): stock engine = 9 %, fully upgraded = 29 %. The ratio
-    uses total torque, so exhaust and other power parts move it too
-    (Skyline: stock 9 % → engine 1 alone 15 % → engine 1 + exhaust 8 17 %
-    → fully tuned 29 %).
+    (9 / 11 / 15 / 17 / 21 / 23 / 29 %) selected on **torque as a % of the
+    model's stock torque**: `ratio = car+0x64 / stock_torque × 100`
+    (thresholds 100/110/125/140/160/180 % at `0x3758D8`, byte table
+    `0x3758E0`; stock torque is stored at `0x2D8EA0 + model·0x30C + 0x3C`).
+    The seven tiers line up with the seven engine upgrade levels (the engine
+    category's level cap is 7): stock engine = 9 %, fully upgraded = 29 %.
+    The ratio uses total torque, so exhaust and other power parts move it
+    too (Skyline: stock 9 % → engine 1 alone 15 % → engine 1 + exhaust 8
+    17 % → fully tuned 29 %).
 * **Parts are gated by two things**: progress bytes `0x37FD64..0x37FD6F`
   (advanced by beating rival bosses) and the car's saved odometer (over
   2,999,999 m it forces engine 7 / exhaust 8 / body 5). `FUN_00212600`

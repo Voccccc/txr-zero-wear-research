@@ -83,7 +83,9 @@ output+0x14 = (1 − wear) * torque(rpm) * [1.3 if car+8 & 2]
 Applied in `FUN_0015A5C0` (assembly `0x15A604`..`0x15A644`), called per frame
 from `FUN_0015F160`.
 
-`maxWear` comes from `FUN_0015E210`: a 7-tier table.
+`maxWear` comes from `FUN_0015E210`: a 7-tier table. **Tiers are selected on
+the car's torque expressed as a percentage of the model's stock torque**
+(100 % = stock).
 
 * thresholds (bytes at `0x3758D8`, sentinel `0xFF` last):
   `100, 110, 125, 140, 160, 180, 0xFF`
