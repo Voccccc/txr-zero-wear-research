@@ -32,11 +32,14 @@ files, no save files.
   2,999,999 m it forces engine 7 / exhaust 8 / body 5). `FUN_00212600`
   (`0x212600`) turns those into the shop's per-category max level with a
   clamp table.
-* **The adjustable turbo boost setting does not affect wear.** It reshapes
-  the torque curve in `FUN_00164080`/`FUN_001627C0` (capped +50 %), but does
-  not change the wear tier or fractional wear per kilometre. This contradicts
-  the in-game TURBO BOOST help text. Do not confuse the slider with installed
-  power parts that increase the torque index.
+* **Turbo boost and wear**: the slider is not read by the wear code, but it
+  does change the torque index (`car+0x64`), and the wear tier is computed
+  from torque — so in mid-level builds the slider can bump the tier by one
+  step (Skyline, stock exhaust, engine 2: 124.3 % at boost 1.0 → 15 %;
+  132.0 % at max boost → 17 %). At max parts the ratio is 310 % even at
+  minimum boost (stays 29 %), and at engine level ≤ 1 the slider has no
+  torque effect. That narrow edge-case effect is the only concrete link to
+  the TURBO BOOST help text ("higher boost degrades performance faster").
 
 Full write-up with addresses, formulas, tables and verification data:
 **[docs/wear-and-parts.md](docs/wear-and-parts.md)**.

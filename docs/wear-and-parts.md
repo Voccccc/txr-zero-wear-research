@@ -179,22 +179,53 @@ garage dyno/spec display path, not the in-race value.
 
 ### Turbo boost and wear
 
-There is **no boost term in the wear code**. Boost is implemented in
-`FUN_00164080` / `FUN_001627C0` as a torque-curve multiplier built from the
-boost slider (`settings+0x29`, divided by 30) and the turbo part level
-(`settings+0x10`), capped at +50 %. Higher adjustable boost = more output, same fractional wear
-rate and cap for the same build; the absolute power lost to wear can be
-larger because the base output is larger.
+There is **no boost term in the wear code**: `FUN_0015E910` / `FUN_0015E210`
+never read the slider. Boost is applied in `FUN_00164080` / `FUN_001627C0`
+when the torque curve is built:
+
+```
+f34 = ((engine_tbl[+6] − 100) + (exhaust_tbl[+0x276] − 100)
+       + engine_tbl[+8] · slider / 30) / 100 + 1) · turbo_tbl[...] / 100 − 1
+```
+
+* `slider` = the boost setting (`settings+0x29`, 0..30). The slider term is
+  `engine_tbl[+8] · slider / 30`; for the Skyline that coefficient is
+  0 / 8 / 20 / 24 at engine level 1 / 2 / 3–5 / 6–7.
+* `f34` multiplies the **top-end** torque (`f34·(1 − t⁴) + 1`, i.e. up to
+  `1 + f34` — this is *not* capped, it reaches 2.1 on the fully tuned
+  Skyline), while a copy clamped to ≤ 0.5 forms the mid-range dip
+  (`f34·(…)`, the "turbo lag" shape).
+* Measured: `car+0x64 / stock_torque` equals `1 + f34` on every tested build
+  (engine 1 → 115.0 %, engine 1 + exhaust 8 → 128.7 %, engine 7 + exhaust 8:
+  boost 1.0 → 310 %, boost 6 → 315.9 %).
+
+Because the wear tier is computed at spawn from `car+0x64`, the boost slider
+**can** change the tier — but only when the ratio sits next to a threshold.
+Computed from the tables for the Skyline with stock exhaust (live-validated):
+
+| engine level | boost 1.0 | boost max (30) | tier change |
+|---|---|---|---|
+| 1 | 115.0 % → 15 % | 115.0 % → 15 % | none (slider coeff 0) |
+| 2 | 124.3 % → 15 % | 132.0 % → 17 % | 15 → 17 (crosses 125) |
+| 3 | 136.7 % → 17 % | 156.0 % → 21 % | 17 → 21 (crosses 140) |
+| 4 | 152.7 % → 21 % | 172.0 % → 23 % | 21 → 23 (crosses 160) |
+| 5 | 164.7 % → 23 % | 184.0 % → 29 % | 23 → 29 (crosses 180) |
+| 6–7 | 190.8 %+ → 29 % | 214 %+ → 29 % | none (already top tier) |
+
+With exhaust level 8: engine 3 154.8 → 173.0 % (21 → 23 %), engine 4
+177.1 → 196.0 % (23 → 29 %); engine 2 stays at 21 %, engine 5–7 stay at 29 %.
+
+So: at max parts (engine 7 + exhaust 8) the minimum boost still gives
+310 % → 29 %, and the slider cannot lower the tier; at engine level ≤ 1 the
+slider term is 0; in the middle levels it can move the cap up one tier. That
+narrow effect is the only real link to the in-game TURBO BOOST help text
+("higher boost → performance degrades faster") — higher boost slightly
+increases torque, which can push the car across a wear-tier threshold. For a
+fully built car it changes nothing.
 
 The 1.3× multiplier in `FUN_0015A5C0` is gated by `car+8 & 2`; that flag is
 clear while driving/revving and set in the garage screen state, so it is not
-the boost either. The in-game TURBO BOOST help text says higher boost makes
-performance degrade faster, but the analyzed code does not implement that behavior. The reason for
-this discrepancy is unknown. The wear cap is fixed at spawn from the torque
-tier in §1 and does not change with the boost setting.
-In the tested builds the boost slider barely changes the torque index: fully
-tuned Skyline at minimum boost (1.0) read `car+0x64` = 111.59 vs 113.7
-before (≈2 %), still ratio 310 % → tier 6 → 29 %.
+the boost either.
 
 ---
 
