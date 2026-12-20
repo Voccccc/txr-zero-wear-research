@@ -121,7 +121,10 @@ So the wear cap scales with how heavily the engine is tuned:
 * the tuned test Skyline (model 29, stock 36.0, current 113.7 → 316 %) →
   tier 6 → **29 %**;
 * the Class C test car (model 82, stock 16.0, current 32.18 → 201 %) →
-  tier 6 → **29 %**.
+  tier 6 → **29 %**;
+* a stock test car (model 0, stock 13.4, current 13.4 → 100.0 %) →
+  tier 0 → **0.09 read live from `car+0x3B8`** (tire grade 5 → base grip
+  1.8492, rate 0.02984/wheel → grip floor 1.7 after 50,000 m).
 
 The race path is `FUN_00129530` → `FUN_00161820(car_slot, model_idx, ...)` →
 `FUN_0015E210(car, 0x2D8EA0 + model_idx*0x30C, ...)`. A second caller,
