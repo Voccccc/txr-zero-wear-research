@@ -16,25 +16,27 @@ files, no save files.
   the garage:
   * **Tires** — `grip = base − rate · dist / 10000`, floored at 1.7. Base and
     rate come from per-wheel grade shorts and a 5×7 class table at `0x277EB0`.
-  * **Engine** — `wear = maxWear · dist / 30000` (maxes out at ~18.6 mi), and
+  * **Engine** — `wear = maxWear · min(dist / 30000, 1)` (maxes out at ~18.6 mi), and
     engine output = `(1 − wear) · torque(rpm)`. `maxWear` is one of 7 tiers
     (9 / 11 / 15 / 17 / 21 / 23 / 29 %) selected on **torque as a % of the
     model's stock torque**: `ratio = car+0x64 / stock_torque × 100`
     (thresholds 100/110/125/140/160/180 % at `0x3758D8`, byte table
     `0x3758E0`; stock torque is stored at `0x2D8EA0 + model·0x30C + 0x3C`).
-    The seven tiers line up with the seven engine upgrade levels (the engine
-    category's level cap is 7): stock engine = 9 %, fully upgraded = 29 %.
-    The ratio uses total torque, so exhaust and other power parts move it
-    too (Skyline: stock 9 % → engine 1 alone 15 % → engine 1 + exhaust 8
+    These are torque-ratio tiers, not engine-part levels: stock torque = 9 %,
+    above 180 % of stock torque = 29 %. All tiers saturate at 30 km, but
+    higher tiers lose a larger fraction per kilometre. Engine upgrades,
+    exhaust and other parts that increase the torque index can move the tier (Skyline: stock 9 % → engine 1 alone 15 % → engine 1 + exhaust 8
     17 % → fully tuned 29 %).
 * **Parts are gated by two things**: progress bytes `0x37FD64..0x37FD6F`
   (advanced by beating rival bosses) and the car's saved odometer (over
   2,999,999 m it forces engine 7 / exhaust 8 / body 5). `FUN_00212600`
   (`0x212600`) turns those into the shop's per-category max level with a
   clamp table.
-* **Turbo boost does not affect wear.** Boost only reshapes the torque curve
-  in `FUN_00164080`/`FUN_001627C0` (capped +50 %); the wear formulas have no
-  boost input.
+* **The adjustable turbo boost setting does not affect wear.** It reshapes
+  the torque curve in `FUN_00164080`/`FUN_001627C0` (capped +50 %), but does
+  not change the wear tier or fractional wear per kilometre. This contradicts
+  the in-game TURBO BOOST help text. Do not confuse the slider with installed
+  power parts that increase the torque index.
 
 Full write-up with addresses, formulas, tables and verification data:
 **[docs/wear-and-parts.md](docs/wear-and-parts.md)**.
@@ -52,14 +54,16 @@ Credit to **Jahhoo**, whose Japanese-language [NA-only playthrough article](http
 
 | Cheat | Effect | What it patches |
 |---|---|---|
-| No Tire Wear | grip never degrades | 4× `10000.0f` divisor loads in `FUN_0015E910` → `1e9f` |
-| No Engine / Performance Wear | engine wear stays 0 | `30000.0f` load at `0x15E918` → `1e9f` |
+| No Tire Wear | grip degradation becomes negligible | 4× `10000.0f` divisor loads in `FUN_0015E910` → `1e9f` |
+| No Engine / Performance Wear | engine wear becomes negligible | `30000.0f` load at `0x15E918` → `1e9f` |
 | All Parts Available | every tune category at its max level in the PARTS SHOP | 16 `lbu a0,…` at `0x21265C..0x21292C` → `addiu a0,zero,0xFF` |
 
 All three are **code patches** — no save data, no progress bytes and no
 memory-card contents are touched, so they are temporary (RAM only) and load
-validation is unaffected. For the `.cht`, put your master/enable code (9-type
-line) at the top of the file; the cheat lines need nothing else.
+validation is unaffected. The `.cht` already includes the original-hardware-tested
+master/enable code `9010EE38 0C043B36` for SLUS-20189. The wear patches use a
+finite divisor (1e9), so they suppress wear for practical driving distances
+rather than setting it mathematically to zero.
 
 PCSX2 notes: cheats must be unbracketed lines in the pnach (the `[group]`
 form with `[Cheats] Enable=[...]` did not apply in 2.8.2 testing);
@@ -100,7 +104,7 @@ for the two MIPS scripts. Run a PCSX2 instance with PINE enabled for the
 
 ## Verification
 
-* Unpatched live reads: dist 343 m → grip 2.7392, engine wear 0.00332;
+* Unpatched live reads (29 % engine wear tier): dist 343 m → grip 2.7392, engine wear 0.00332;
   dist 2,053 m → grip 2.71374, engine wear 0.01984 (matches the formulas).
 * With the wear patch: `0x15E918 == 0x3C034E6E` in RAM; after 227 m grip was
   still 2.7444 (base) and engine wear 0.0.
