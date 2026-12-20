@@ -25,7 +25,8 @@ files, no save files.
     tiers line up with the seven engine upgrade levels (the engine category's
     level cap is 7): stock engine = 9 %, fully upgraded = 29 %. The ratio
     uses total torque, so exhaust and other power parts move it too
-    (engine 1 + exhaust 8 → 128.7 % → 17 %).
+    (Skyline: stock 9 % → engine 1 alone 15 % → engine 1 + exhaust 8 17 %
+    → fully tuned 29 %).
 * **Parts are gated by two things**: progress bytes `0x37FD64..0x37FD6F`
   (advanced by beating rival bosses) and the car's saved odometer (over
   2,999,999 m it forces engine 7 / exhaust 8 / body 5). `FUN_00212600`

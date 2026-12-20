@@ -133,10 +133,24 @@ is tier 0 (9 %), level 7 (the top engine part) is tier 6 (29 %).
 
 Because the ratio compares **total torque** (`car+0x64`, which includes every
 power part), other upgrades shift it too — a non-engine part can push a car
-up a tier. Measured: Skyline (model 29, stock 36.0) with **engine level 1 +
-exhaust level 8** has torque 46.33 → ratio 128.7 % → tier 3 → `car+0x3B8`
-read live as **0.17** (17 %); tire rate 0.05968/wheel → grip floor at
-~175 km.
+up a tier. Measured on the Skyline (model 29, stock 36.0):
+
+| build | torque `car+0x64` | ratio | tier | `car+0x3B8` live |
+|---|---|---|---|---|
+| stock (model reference) | 36.0 | 100.0 % | 0 | 0.09 |
+| engine level 1, stock exhaust | 41.4 | 115.0 % | 2 | 0.15 |
+| engine level 1 + exhaust level 8 | 46.33 | 128.7 % | 3 | 0.17 |
+| fully tuned | 113.7 | 315.9 % | 6 | 0.29 |
+
+(The stock row is the model's reference torque; tier 0 → 0.09 was verified
+live on the stock test car, model 0: 13.4 → 100.0 % → 0.09.)
+
+The exhaust level 8 adds 4.93 of torque on top of the engine-1 build
+(46.33 − 41.4), which is what moves it from 15 % to 17 %. Tire rate on the
+engine-1 build is 0.05968/wheel → grip floor 1.7 at ~175 km. (Grip reads
+2× base for the first few dozen metres of a race — e.g. 5.4887 vs base
+2.7444 — then settles to base/worn; the 30 km wear still applies from the
+real base.)
 
 The race path is `FUN_00129530` → `FUN_00161820(car_slot, model_idx, ...)` →
 `FUN_0015E210(car, 0x2D8EA0 + model_idx*0x30C, ...)`. A second caller,
