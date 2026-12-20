@@ -14,8 +14,11 @@ driving-style rating, not wear.)
 
 ## 1. Wear system
 
-Both wear states are driven purely by **distance driven since the current
-session started**, in metres, stored in the player car struct.
+Both wear states accumulate with **distance driven since the current
+session started**, in metres, stored in the player car struct. For a given
+build, distance determines accumulated wear; tire configuration sets grip
+and tire wear rate, while the torque-ratio tier sets the engine wear cap
+and fractional loss per kilometre.
 
 ### Session distance
 
@@ -94,10 +97,10 @@ the car's torque expressed as a percentage of the model's stock torque**
   → **9 %, 11 %, 15 %, 17 %, 21 %, 23 %, 29 %**
 
 ```
+ratio = (car+0x64 / *(float *)(model_table + 0x3C)) * 100
 i = 0;
 while (table[i] != 0xFF && table[i] < ratio) i++;
-maxWear = (100 - yusomg[i]) / 100
-ratio = (car+0x64 / *(float *)(model_table + 0x3C)) * 100
+maxWear = (100 - yusomg[i]) / 100.0
 ```
 
 | ratio (torque index vs model stock torque) | maxWear |
@@ -128,10 +131,11 @@ So the wear cap scales with how heavily the engine is tuned:
   tier 0 → **0.09 read live from `car+0x3B8`** (tire grade 5 → base grip
   1.8492, rate 0.02984/wheel → grip floor 1.7 after 50,000 m).
 
-The seven tiers correspond to the seven engine upgrade levels: the PARTS
-SHOP's engine category has a max level of 7 (see §2 clamp table), and the
-tier picked by the torque ratio follows that ladder — stock engine (level 0)
-is tier 0 (9 %), level 7 (the top engine part) is tier 6 (29 %).
+The seven wear tiers are not a direct mapping to engine upgrade levels.
+The PARTS SHOP has engine levels 0–7, but the wear lookup uses the torque
+ratio, not the installed engine level. The measured engine-level-1 build
+already lands in tier 2. All tiers saturate at the same 30 km distance;
+higher tiers have a steeper fractional wear slope.
 
 Because the ratio compares **total torque** (`car+0x64`, which includes every
 power part), other upgrades shift it too — a non-engine part can push a car
@@ -164,7 +168,7 @@ garage dyno/spec display path, not the in-race value.
 `maxWear` is reached at 30,000 m ≈ 18.6 mi of driving in one session (the
 30,000 m divisor is the same one the "no engine wear" cheat replaces).
 
-### Verified live (unpatched)
+### Verified live (unpatched, 29 % engine wear tier)
 
 | dist | grip ×4 | engine wear |
 |---|---|---|
@@ -178,15 +182,16 @@ garage dyno/spec display path, not the in-race value.
 There is **no boost term in the wear code**. Boost is implemented in
 `FUN_00164080` / `FUN_001627C0` as a torque-curve multiplier built from the
 boost slider (`settings+0x29`, divided by 30) and the turbo part level
-(`settings+0x10`), capped at +50 %. Higher boost = more output, same wear
-rate; the absolute power lost to wear is larger because the base is larger.
+(`settings+0x10`), capped at +50 %. Higher adjustable boost = more output, same fractional wear
+rate and cap for the same build; the absolute power lost to wear can be
+larger because the base output is larger.
 
 The 1.3× multiplier in `FUN_0015A5C0` is gated by `car+8 & 2`; that flag is
 clear while driving/revving and set in the garage screen state, so it is not
 the boost either. The in-game TURBO BOOST help text says higher boost makes
-performance degrade faster, but no code path does that — the feature was
-either cut or never wired to the wear formula — wear cap is fixed per car at
-spawn from the torque tier in §1 and does not change with the boost setting.
+performance degrade faster, but the analyzed code does not implement that behavior. The reason for
+this discrepancy is unknown. The wear cap is fixed at spawn from the torque
+tier in §1 and does not change with the boost setting.
 
 ---
 
@@ -255,8 +260,9 @@ float divisor constants it loads:
 | `30000.0f` | 0x15E918/1C | engine wear divisor / clamp limit |
 
 Setting each pair to `lui 0x4E6E` (`3C034E6E`) + `ori 0x6B28` (`34636B28`)
-builds `0x4E6E6B28` = 1e9f, so `dist / divisor` ≈ 0 and wear stays zero for
-every car. Verified in RAM (`0x15E918 == 0x3C034E6E`) and live: at dist 227 m
+builds `0x4E6E6B28` = 1e9f, so `dist / divisor` is very small at ordinary
+session distances and wear becomes negligible for every car. This is not
+mathematically zero wear: the divisor is finite. Verified in RAM (`0x15E918 == 0x3C034E6E`) and live: at dist 227 m
 grip stayed 2.7444 and engine wear 0.0 (unpatched at that distance they would
 be 2.7410 and 0.0022).
 
@@ -267,8 +273,9 @@ Cheat files:
   the `[Cheats] Enable=[...]` list and did not apply in the 2.8.2 test).
   `place=0` patches run once at boot, which is enough for code patches.
 * `cheats/SLUS_201.89.cht` — PS2RD / OPL raw format (`ADDR VALUE`, both 8 hex
-  digits). Add your master/enable code (9-type line) at the top; the cheat
-  lines are plain 32-bit word writes and work the same way.
+  digits). The file already includes the original-hardware-tested enable
+  code `9010EE38 0C043B36` for SLUS-20189; the remaining cheat lines are
+  plain 32-bit word writes.
 
 ---
 
