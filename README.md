@@ -16,10 +16,13 @@ files, no save files.
   the garage:
   * **Tires** — `grip = base − rate · dist / 10000`, floored at 1.7. Base and
     rate come from per-wheel grade shorts and a 5×7 class table at `0x277EB0`.
-  * **Engine** — `wear = 0.29 · dist / 30000` (maxes out at ~18.6 mi), and
-    engine output = `(1 − wear) · torque(rpm)`. The 0.29 comes from the
-    `"YUSOMG"` byte table at `0x3758E0`; the multi-tier table at `0x3758D8`
-    is dead code for the player.
+  * **Engine** — `wear = maxWear · dist / 30000` (maxes out at ~18.6 mi), and
+    engine output = `(1 − wear) · torque(rpm)`. `maxWear` is one of 7 tiers
+    (9 / 11 / 15 / 17 / 21 / 23 / 29 %) picked from bytes `"[YUSOMG"` at
+    `0x3758E0` by comparing the car's torque index (`car+0x64`, kgf·m)
+    against the model's stock torque stored at `0x2D8EA0 + model·0x30C +
+    0x3C` (thresholds 100/110/125/140/160/180 % at `0x3758D8`). Stock =
+    9 %, heavily tuned (>180 %) = 29 %.
 * **Parts are gated by two things**: progress bytes `0x37FD64..0x37FD6F`
   (advanced by beating rival bosses) and the car's saved odometer (over
   2,999,999 m it forces engine 7 / exhaust 8 / body 5). `FUN_00212600`

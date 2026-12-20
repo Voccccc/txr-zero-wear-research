@@ -83,13 +83,55 @@ output+0x14 = (1 − wear) * torque(rpm) * [1.3 if car+8 & 2]
 Applied in `FUN_0015A5C0` (assembly `0x15A604`..`0x15A644`), called per frame
 from `FUN_0015F160`.
 
-`maxWear` comes from `FUN_0015E210`: a tier table at `0x3758D8` (byte
-thresholds 32,32,32,48,48,48,100,110,125,140,160,180,0xFF) indexed by
-`ratio = car+0x64 / (car+0x28+0x3c) * 100`. For the player `car+0x28+0x3c` is
-the same field as `car+0x64`, so `ratio` is always exactly 100 → tier 6 →
-byte `0x47` ('G') at `0x3758E0` ("YUSOMG" byte table) → `(100−71)/100 = 0.29`.
-So in practice **the player's engine wear cap is 29 % torque loss, reached at
-30,000 m ≈ 18.6 mi**. The other tiers are effectively dead code.
+`maxWear` comes from `FUN_0015E210`: a 7-tier table.
+
+* thresholds (bytes at `0x3758D8`, sentinel `0xFF` last):
+  `100, 110, 125, 140, 160, 180, 0xFF`
+* tier values (bytes at `0x3758E0`, ASCII `"[YUSOMG"` →
+  `0x5B,0x59,0x55,0x53,0x4F,0x4D,0x47`): `maxWear = (100 − v) / 100`
+  → **9 %, 11 %, 15 %, 17 %, 21 %, 23 %, 29 %**
+
+```
+i = 0;
+while (table[i] != 0xFF && table[i] < ratio) i++;
+maxWear = (100 - yusomg[i]) / 100
+ratio = (car+0x64 / *(float *)(model_table + 0x3C)) * 100
+```
+
+| ratio (torque index vs model stock torque) | maxWear |
+|---|---|
+| ≤ 100 % | 9 % |
+| > 100 – 110 % | 11 % |
+| > 110 – 125 % | 15 % |
+| > 125 – 140 % | 17 % |
+| > 140 – 160 % | 21 % |
+| > 160 – 180 % | 23 % |
+| > 180 % | 29 % |
+
+`model_table = 0x2D8EA0 + model_index * 0x30C` — 176 entries, each with the
+model's stock torque (kgf·m) at `+0x3C` (values 6.1 .. 125.0); `model_index`
+for the player car is the halfword at `0x375C0C + slot*2` (slot 0 = player).
+`car+0x64` is the current torque index in the same unit (the spec sheet
+shows it as "MAX TORQUE ... lbs" without converting — the US build leaves
+the metric numbers under an imperial label).
+
+So the wear cap scales with how heavily the engine is tuned:
+
+* a stock car (`torque == model stock`) → ratio 100 → tier 0 → **9 %**;
+* the tuned test Skyline (model 29, stock 36.0, current 113.7 → 316 %) →
+  tier 6 → **29 %**;
+* the Class C test car (model 82, stock 16.0, current 32.18 → 201 %) →
+  tier 6 → **29 %**.
+
+The race path is `FUN_00129530` → `FUN_00161820(car_slot, model_idx, ...)` →
+`FUN_0015E210(car, 0x2D8EA0 + model_idx*0x30C, ...)`. A second caller,
+`FUN_00196BC0` (called from `FUN_00197110` in garage/spec-sheet scenes 1
+and 3), passes `car+0x28` as the reference struct — that makes the
+denominator `car+0x64` itself (ratio exactly 100 → 9 %); it is the
+garage dyno/spec display path, not the in-race value.
+
+`maxWear` is reached at 30,000 m ≈ 18.6 mi of driving in one session (the
+30,000 m divisor is the same one the "no engine wear" cheat replaces).
 
 ### Verified live (unpatched)
 
@@ -112,8 +154,8 @@ The 1.3× multiplier in `FUN_0015A5C0` is gated by `car+8 & 2`; that flag is
 clear while driving/revving and set in the garage screen state, so it is not
 the boost either. The in-game TURBO BOOST help text says higher boost makes
 performance degrade faster, but no code path does that — the feature was
-either cut or never wired to the wear formula. (The dead max-wear tier table
-in §1 suggests the wear model was simplified before shipping.)
+either cut or never wired to the wear formula — wear cap is fixed per car at
+spawn from the torque tier in §1 and does not change with the boost setting.
 
 ---
 
