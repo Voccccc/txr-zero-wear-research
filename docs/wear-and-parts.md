@@ -118,7 +118,17 @@ model's stock torque (kgf·m) at `+0x3C` (values 6.1 .. 125.0); `model_index`
 for the player car is the halfword at `0x375C0C + slot*2` (slot 0 = player).
 `car+0x64` is the current torque index in the same unit (the spec sheet
 shows it as "MAX TORQUE ... lbs" without converting — the US build leaves
-the metric numbers under an imperial label).
+the metric numbers under an imperial label). It is not a separate hidden
+stat: the car struct embeds a copy of the 0x30C-byte spec block at
+`car+0x28` (first words 0x6A0001, 0x04000A04, "R32R"… identical to the
+model table entry), so `car+0x64` = spec block `+0x3C` = the MAX TORQUE
+field that `FUN_001627C0` fills as the max of the 130-sample torque curve,
+and `car+0x5C` = spec `+0x34` = MAX POWER (reads 1004.99 PS = the spec
+screen's "1004 HP" on the tuned Skyline). The garage spec screen
+(`FUN_001D1FC0`) prints the same fields: "MAX TORQUE %3.1f lbs/%d rpm" and
+"MAX POWER %d HP/rpm". The stock denominator is the same field in the
+model table (the stock car's MAX TORQUE), so the tier is literally
+"spec-sheet torque vs stock spec-sheet torque".
 
 So the wear cap scales with how heavily the engine is tuned:
 
