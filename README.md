@@ -22,6 +22,12 @@ files, no save files.
     model's stock torque**: `ratio = car+0x64 / stock_torque × 100`
     (thresholds 100/110/125/140/160/180 % at `0x3758D8`, byte table
     `0x3758E0`; stock torque is stored at `0x2D8EA0 + model·0x30C + 0x3C`).
+    The numerator is the car's own spec-sheet MAX TORQUE field — the car
+    struct embeds the spec block at `car+0x28`, so `car+0x64` is spec
+    `+0x3C`, the same number the garage spec screen prints ("MAX TORQUE …
+    lbs", metric kgf·m values under the US label). There is no separate
+    hidden torque stat: the only hidden constants are the threshold table
+    and the tier caps.
     These are torque-ratio tiers, not engine-part levels: stock torque = 9 %,
     above 180 % of stock torque = 29 %. All tiers saturate at 30 km, but
     higher tiers lose a larger fraction per kilometre. Engine upgrades,
