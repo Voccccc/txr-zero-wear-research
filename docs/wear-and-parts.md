@@ -394,6 +394,7 @@ bit 1 naturally; the exact AI condition (see below).
 
 Bit 1 set → `car+0x14 *= 1.3` (the 1.3f constant is read directly from the
 code; the effect on `car+0x14` was observed once with the cheat).
+That factor is a single constant — it does not depend on the rival.
 
 `FUN_00176C90` (`0x176C90`, reached from `FUN_00176B40` for AI mode
 `*(int *)(ai+0x204) == 5`) reads a 5-byte record per rival at
@@ -417,7 +418,29 @@ code; the effect on `car+0x14` was observed once with the cheat).
   rival_id not read;
 * other AI modes in `FUN_00176B40` call `FUN_00177480` / `FUN_001776D0` /
   `FUN_00177190`, in which the decompiled text shows no `|= 2` store (code
-  reading only).
+  reading only); mode 4 returns a constant 27.78 and mode 6 a constant 33.33,
+  stored as the AI's target speed at `ai+0xC`.
+
+The same routine also scales the AI's own target speed (`ai+0xC`) — this is
+a separate, per-rival number and is not the same as the fixed 1.3× torque:
+
+* `fVar11 = b0 * 0.2777 / 0.5` (the record's byte 0; values 120..250), then
+  an optional override from `FUN_00177850` / `FUN_00177AD0`;
+* `fVar11 *= fVar10`, where `fVar10` comes from the record: factor table A
+  (`1.0, 1.2, 1.0, 1.1, 1.2, 1.3, 1.3, 1.3`, index = `(b2 & 0x3F) >> 3`)
+  when `fVar12 > thresholdA[idx]`, or `0.9` from table B
+  (`b3 & 7`) when `fVar12 < -thresholdB[idx]`;
+* further multiplies: ×0.9 if `b4 & 8` and `car+0x08 & 4`; ×0.8 if `b4 & 0x40`
+  and `*(int *)(ai+0x20C) > 300`; ×0.9 / ×0.7 / ×0.3 from `ai+0x114` bits
+  0x20/0x40/0x60; floor 11.111112 m/s.
+
+So the "boost" consists of (a) the flag → torque ×1.3 and (b) a per-rival
+target-speed factor 1.1 / 1.2 / 1.3 (idx 3 / 4 / 5-6 among the 400 records
+— 90 / 291 / 19 rivals) when the same comparison passes. Whether the
+target-speed multiplier is what the player perceives as a "speed boost" was
+not measured (it is code reading). The flag condition list can therefore
+differ per rival: threshold 0 m for idx 3-5, −50 / −100 for idx 6-7, plus
+the separate `b4 bit 6` + `ai+0x210 < 60` rule for 34 rivals.
 
 ### Cheat
 
