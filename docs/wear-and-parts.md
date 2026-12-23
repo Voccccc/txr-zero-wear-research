@@ -366,6 +366,10 @@ from the task list at `0x375D3C`, node +0x24; AI objects from `0x375D38`):
 * "Shocking Joe" team-leader battle (rival_id 48): the rival's bit 1 was clear for the first ~9.8 s and then switched on and off several times (200 samples at 10 Hz over 26.9 s; transitions at ~9.9, 10.3, 10.4, 11.6, 17.7, 17.8, 21.8, 21.9, 22.9, 23.0, 24.4, 24.6 s).
 * In the "Shocking Joe" battle the player's `car+0x14` reached ~148 while `car+0x64` = 113.71 (the cheat multiply).
 * Boss battle with a slower player car (player model 102, `car+0x64` = 61.79; rival model 157, rival_id 381): the rival AI object (`0x7414C8`) read target speed 152.78 at the race start (= 138.89 × 1.1, index a = 3 of its record) and 138.89 (×1.0) from the moment its `car+0x08` bit 1 cleared (~2.6 s). The compared value `*(int *)(ai+0x4C + slot*4)` (slot 0) was +52 right after the start, fell to +6 and then −6 across that transition, later −783 with the boost still off. Second start in the same session: +52 → +6 → −6 at ~2.9 s, target 152.78 → 138.89. Rival `car+0x14` reached 142.1 while `car+0x64` = 117.61.
+  The player reports the rival was ahead for most of this race — i.e. the boost was on while the rival was not ahead and off once it had passed the player.
+  Later in the same race: V = −754 and the 3D distance between the two car positions
+  (`car+0x5A0` xyz) was 232.0 m; 754 × 10/32 = 235.6 m — so V × 10/32 is a
+  distance between the cars, negative when the rival is ahead (player behind).
 * Writing `car+0x08 |= 2` on the player's car through PINE was undone by the
   game within ~0.2 s (read back `0x80200000` / `0x80200008`).
 * With the cheat below active, player `car+0x14` (torque output) peaked at
