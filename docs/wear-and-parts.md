@@ -348,22 +348,24 @@ observation; the code reading is listed separately and its interpretation is
 not confirmed. Do not generalise beyond the tested battles until more tests
 are done.
 
-### Observed live (PCSX2, 1004 HP Skyline, SLUS-20189)
+### Observed live (PCSX2, SLUS-20189)
 
-Two battles were sampled through PINE, reading `car+0x08` every ~100 ms (car
-structs from the task list at `0x375D3C`, node +0x24):
+Battles sampled through PINE, reading `car+0x08` every ~100 ms (car structs
+from the task list at `0x375D3C`, node +0x24; AI objects from `0x375D38`):
 
 | battle | rival | rival `car+0x08` | player `car+0x08` |
 |---|---|---|---|
 | team leader ("Iron Heart", model 157) | `0x742EE0` | `0x80200006` (bit 1 set) in all 67 samples over 6.7 s | `0x80200000` (bit 1 clear) |
 | normal rival (rival_id 5, model 0) | `0x742EE0` | `0x80000004` for the first ~5.7 s, then `0x80000006` (bit 1 set) | `0x80200000` mostly; `0x80200008` briefly (bit 1 clear) |
 | team leader "Shocking Joe" (Queen's Paradise, rival_id 48, model 43, record `[250,36,28,8,1]`) | `0x742EE0` | `0x80200004` (bit 1 clear) for the first ~9.8 s, then toggled between `0x80200004` and `0x80200006`/`0x8020000e` (on/off) repeatedly over 26.9 s | `0x80200000`/`0x80200008` (bit 1 clear; no bit-1 set seen in 200 samples) |
+| boss (model 157, rival_id 381, record `[250,35,28,0,1]`) vs a slower player car (model 102, `car+0x64` = 61.79) | `0x742EE0` | bit 1 set at the race start (`0x8020000e`/`0x80200006`), cleared ~2.6 s later (`0x8020000c` → `0x80200004`) and clear afterwards | `0x80200000`/`0x80200008` (bit 1 clear) |
 
 * Normal-rival battle: the rival's bit 1 came on about 5.7 s after the race
   started — it was **not** set at the start of that battle.
 * "Iron Heart" team-leader battle: the rival's bit 1 was set for the whole sampled window.
 * "Shocking Joe" team-leader battle (rival_id 48): the rival's bit 1 was clear for the first ~9.8 s and then switched on and off several times (200 samples at 10 Hz over 26.9 s; transitions at ~9.9, 10.3, 10.4, 11.6, 17.7, 17.8, 21.8, 21.9, 22.9, 23.0, 24.4, 24.6 s).
 * In the "Shocking Joe" battle the player's `car+0x14` reached ~148 while `car+0x64` = 113.71 (the cheat multiply).
+* Boss battle with a slower player car (player model 102, `car+0x64` = 61.79; rival model 157, rival_id 381): the rival AI object (`0x7414C8`) read target speed 152.78 at the race start (= 138.89 × 1.1, index a = 3 of its record) and 138.89 (×1.0) from the moment its `car+0x08` bit 1 cleared (~2.6 s). The compared value `*(int *)(ai+0x4C + slot*4)` (slot 0) was +52 right after the start, fell to +6 and then −6 across that transition, later −783 with the boost still off. Second start in the same session: +52 → +6 → −6 at ~2.9 s, target 152.78 → 138.89. Rival `car+0x14` reached 142.1 while `car+0x64` = 117.61.
 * Writing `car+0x08 |= 2` on the player's car through PINE was undone by the
   game within ~0.2 s (read back `0x80200000` / `0x80200008`).
 * With the cheat below active, player `car+0x14` (torque output) peaked at
