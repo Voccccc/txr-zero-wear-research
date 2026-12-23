@@ -355,12 +355,12 @@ structs from the task list at `0x375D3C`, node +0x24):
 
 | battle | rival | rival `car+0x08` | player `car+0x08` |
 |---|---|---|---|
-| boss ("Iron Heart", model 157) | `0x742EE0` | `0x80200006` (bit 1 set) in all 67 samples over 6.7 s | `0x80200000` (bit 1 clear) |
+| team leader ("Iron Heart", model 157) | `0x742EE0` | `0x80200006` (bit 1 set) in all 67 samples over 6.7 s | `0x80200000` (bit 1 clear) |
 | normal rival (rival_id 5, model 0) | `0x742EE0` | `0x80000004` for the first ~5.7 s, then `0x80000006` (bit 1 set) | `0x80200000` mostly; `0x80200008` briefly (bit 1 clear) |
 
 * Normal-rival battle: the rival's bit 1 came on about 5.7 s after the race
   started — it was **not** set at the start of that battle.
-* Boss battle: the rival's bit 1 was set for the whole sampled window.
+* Team-leader battle: the rival's bit 1 was set for the whole sampled window.
 * Writing `car+0x08 |= 2` on the player's car through PINE was undone by the
   game within ~0.2 s (read back `0x80200000` / `0x80200008`).
 * With the cheat below active, player `car+0x14` (torque output) peaked at

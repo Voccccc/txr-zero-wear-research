@@ -40,7 +40,7 @@ files, no save files.
   clamp table.
 * **Rivals carry a boost flag (observed, preliminary).** In two sampled
   battles the rival's `car+0x08` bit 1 was set — for the whole 6.7 s sampled
-  in a boss battle, and from ~5.7 s into a normal-rival battle — while the
+  in a team-leader battle, and from ~5.7 s into a normal-rival battle — while the
   player's bit 1 stayed clear. Code reading: bit 1 → torque output
   `car+0x14` ×1.3 in `FUN_0015A5C0`; the AI sets it in `FUN_00176C90` from a
   per-rival 5-byte record (`0x36EB30 + rival_id*5`, `rival_id = car+0x7EC`).
