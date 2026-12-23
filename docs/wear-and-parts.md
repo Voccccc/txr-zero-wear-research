@@ -341,11 +341,38 @@ Cheat files:
 
 ---
 
-## 5. Rival battle boost (car+0x08 bit 1 → ×1.3 torque)
+## 5. Battle boost — observations (preliminary)
 
-Cars carry a per-frame flag at **`car+0x08` bit 1 (`0x2`)**. The physics
-update `FUN_0015A5C0` (`0x15A5C0`) computes the engine torque output into
-`car+0x14` and then multiplies it by 1.3 when the bit is set:
+**Status: preliminary.** Only what was directly observed live is stated as
+observation; the code reading is listed separately and its interpretation is
+not confirmed. Do not generalise beyond the tested battles until more tests
+are done.
+
+### Observed live (PCSX2, 1004 HP Skyline, SLUS-20189)
+
+Two battles were sampled through PINE, reading `car+0x08` every ~100 ms (car
+structs from the task list at `0x375D3C`, node +0x24):
+
+| battle | rival | rival `car+0x08` | player `car+0x08` |
+|---|---|---|---|
+| boss ("Iron Heart", model 157) | `0x742EE0` | `0x80200006` (bit 1 set) in all 67 samples over 6.7 s | `0x80200000` (bit 1 clear) |
+| normal rival (rival_id 5, model 0) | `0x742EE0` | `0x80000004` for the first ~5.7 s, then `0x80000006` (bit 1 set) | `0x80200000` mostly; `0x80200008` briefly (bit 1 clear) |
+
+* Normal-rival battle: the rival's bit 1 came on about 5.7 s after the race
+  started — it was **not** set at the start of that battle.
+* Boss battle: the rival's bit 1 was set for the whole sampled window.
+* Writing `car+0x08 |= 2` on the player's car through PINE was undone by the
+  game within ~0.2 s (read back `0x80200000` / `0x80200008`).
+* With the cheat below active, player `car+0x14` (torque output) peaked at
+  147.4 while `car+0x64` (spec MAX TORQUE) was 113.71. In the normal-rival
+  battle the rival's `car+0x14` peaked at 17.37 with `car+0x64` = 13.8.
+
+Not tested yet: other rivals; other race types; whether the player ever gets
+bit 1 naturally; the exact AI condition (see below).
+
+### Code reading (candidate explanation — not live-verified except the 1.3f)
+
+`FUN_0015A5C0` (`0x15A5C0`) runs per car per frame:
 
 ```
 15A604  lwc1 f2, 0x3b4(s1)       ; engine wear
@@ -358,52 +385,39 @@ update `FUN_0015A5C0` (`0x15A5C0`) computes the engine torque output into
 15A630  lui  v0, 0x3FA6          ; 1.3f
 15A634  ori  v0, v0, 0x6666
 15A63C  lwc1 f0, 0x14(s1)
-15A640  mul.s f0, f0, f1         ; torque *= 1.3
+15A640  mul.s f0, f0, f1
 15A644  swc1 f0, 0x14(s1)
 ```
 
-The flag is cleared and re-decided every frame by the AI speed logic
-`FUN_00176C90` (`0x176C90`; dispatcher `FUN_00176B40` by AI mode
-`*(int *)(ai+0x204) == 5`). It reads a **5-byte behaviour record per rival**
-at `0x36EB30 + rival_id * 5` (400 records; `rival_id = *(short *)(car+0x7EC)`,
-0..399; `-1` = player):
+Bit 1 set → `car+0x14 *= 1.3` (the 1.3f constant is read directly from the
+code; the effect on `car+0x14` was observed once with the cheat).
 
-| bytes | meaning |
-|---|---|
-| 0 | base target speed (km/h, 120..250) |
-| 2 bits 3-5 `(b2 & 0x3F) >> 3` | boost tier a (0..7): threshold `0x36EA80[a]`, factor `0x36EA84[a]` = `[inf,100,0,0,0,0,-50,-100]` / `[1.0,1.2,1.0,1.1,1.2,1.3,1.3,1.3]`. When the gap `fVar12 > threshold` → target speed ×factor, and if `b4 & 1` → **`car+0x08 |= 2`** |
-| 3 bits 0-2 `b3 & 7` | slow tier b: threshold `0x36EAC0[b]`, factor `0x36EAC4[b]` = `[inf,-50,-20,50,100,150,200,300]` / 0.9 → `fVar12 < -threshold` → target speed ×0.9 |
-| 4 bit 0 | boost allowed (set on all 400 records) |
-| 4 bit 6 | boost flag when gap < 60 m (34 rivals) |
+`FUN_00176C90` (`0x176C90`, reached from `FUN_00176B40` for AI mode
+`*(int *)(ai+0x204) == 5`) reads a 5-byte record per rival at
+`0x36EB30 + rival_id * 5` (`rival_id = *(short *)(car+0x7EC)`, 0..399,
+-1 = player) and sets `car+0x08 |= 2` under conditions that involve:
 
-`fVar12 = *(int *)(ai + 0x4C + slot*4) * 10/32` — the gap to the player
-in metres-ish (`slot = *(int *)(ai + 8)`). Other AI modes
-(`FUN_00177480`, `FUN_001776D0`, `FUN_00177190`) never set the flag.
-
-So **each rival's boost profile is data**, not a boss/special-case branch:
-across the 400 records the boost tier histogram is {3: 90, 4: 291, 5: 18,
-6: 1} — most rivals (tier 4, threshold 0.0, ×1.3) boost whenever they are
-not ahead; a few tiers 5/6 boost even with a small lead; 34 rivals also
-boost when within 60 m. The same code path serves bosses and normal rivals.
-
-Live (PCSX2, 1004 HP Skyline):
-
-* **Boss battle** (rival model 157, "Iron Heart"): rival `car+0x08` =
-  `0x80200006` (bit 1 set) for the whole 6.7 s sampled; player
-  `0x80200000` (clear).
-* **Normal rival** (rival_id 5, record `[250,27,43,28,3]` → tier a = 5,
-  threshold 0.0, ×1.3): rival `car+0x08` was `0x80000004` from the start
-  until 5.7 s, then `0x80000006` (bit 1 on). The flag can therefore come
-  on and off during a race; the boss's record had it on from the start.
+* b0 = target speed (range 120..250);
+* b2 bits 3-5 → index into the (threshold, factor) table `0x36EA80`/`0x36EA84`
+  = `[inf,100,0,0,0,0,-50,-100]` / `[1.0,1.2,1.0,1.1,1.2,1.3,1.3,1.3]`;
+* b3 bits 0-2 → index into `0x36EAC0`/`0x36EAC4` (×0.9 entries);
+* b4 bit 0 (set on all 400 records) and b4 bit 6 used with a `< 60.0`
+  comparison;
+* the compared value is derived from `*(int *)(ai + 0x4C + slot*4) * 10/32`
+  — **its meaning (e.g. a gap to the player) is an unverified guess**;
+* record histogram over 400 entries: (b2>>3) {3: 90, 4: 291, 5: 18, 6: 1};
+  b4 bit 6 set on 34 records;
+* other AI modes in `FUN_00176B40` call `FUN_00177480` / `FUN_001776D0` /
+  `FUN_00177190`, in which the decompiled text shows no `|= 2` store (code
+  reading only).
 
 ### Cheat
 
 * pnach: `patch=0,EE,0015A624,word,24020002` (`andi v0,v0,2` → `li v0,2`)
 * PS2RD: `2015A624 24020002`
 
-The multiply then runs for every car every frame, so the player gets the
-same 1.3× engine torque the rivals can get. Verified: the word reads
-`0x24020002` in RAM, and the player's torque output peaked at **147.4** =
-1.3 × 113.7 (the car's MAX TORQUE) — without the multiplier `car+0x14`
-cannot exceed `car+0x64`. Writing `car+0x08 |= 2` directly does not work
-(the game rewrites the flag bits each frame) — it has to be the code patch.
+Effect: the multiply at 0x15A640 runs unconditionally for every car. Verified
+in RAM (`0x15A624 == 0x24020002`) and live (player `car+0x14` reached 147.4 =
+1.3 × 113.71). Not yet tested whether this matches what the rival gets in
+every situation — only the shared `car+0x08` bit-1 / ×1.3 code path was
+checked.

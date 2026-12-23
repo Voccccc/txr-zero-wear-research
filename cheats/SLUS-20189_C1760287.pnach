@@ -37,6 +37,6 @@ patch=0,EE,002128FC,word,240400FF
 patch=0,EE,0021292C,word,240400FF
 
 
-// Battle Boost: FUN_0015a5c0 multiplies engine torque output (car+0x14) by 1.3 when car+0x08 bit 1 is set.
+// Battle Boost: FUN_0015a5c0 multiplies car+0x14 by 1.3 when car+0x08 bit 1 is set (rivals were observed with the bit set).
 // That bit is the AI rivals boost flag (set by FUN_00176c90, e.g. within 60 m of the player). Force the check true: andi v0,v0,2 -> li v0,2
 patch=0,EE,0015A624,word,24020002
