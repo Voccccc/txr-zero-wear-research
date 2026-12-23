@@ -357,10 +357,13 @@ structs from the task list at `0x375D3C`, node +0x24):
 |---|---|---|---|
 | team leader ("Iron Heart", model 157) | `0x742EE0` | `0x80200006` (bit 1 set) in all 67 samples over 6.7 s | `0x80200000` (bit 1 clear) |
 | normal rival (rival_id 5, model 0) | `0x742EE0` | `0x80000004` for the first ~5.7 s, then `0x80000006` (bit 1 set) | `0x80200000` mostly; `0x80200008` briefly (bit 1 clear) |
+| team leader "Shocking Joe" (Queen's Paradise, rival_id 48, model 43, record `[250,36,28,8,1]`) | `0x742EE0` | `0x80200004` (bit 1 clear) for the first ~9.8 s, then toggled between `0x80200004` and `0x80200006`/`0x8020000e` (on/off) repeatedly over 26.9 s | `0x80200000`/`0x80200008` (bit 1 clear; no bit-1 set seen in 200 samples) |
 
 * Normal-rival battle: the rival's bit 1 came on about 5.7 s after the race
   started — it was **not** set at the start of that battle.
-* Team-leader battle: the rival's bit 1 was set for the whole sampled window.
+* "Iron Heart" team-leader battle: the rival's bit 1 was set for the whole sampled window.
+* "Shocking Joe" team-leader battle (rival_id 48): the rival's bit 1 was clear for the first ~9.8 s and then switched on and off several times (200 samples at 10 Hz over 26.9 s; transitions at ~9.9, 10.3, 10.4, 11.6, 17.7, 17.8, 21.8, 21.9, 22.9, 23.0, 24.4, 24.6 s).
+* In the "Shocking Joe" battle the player's `car+0x14` reached ~148 while `car+0x64` = 113.71 (the cheat multiply).
 * Writing `car+0x08 |= 2` on the player's car through PINE was undone by the
   game within ~0.2 s (read back `0x80200000` / `0x80200008`).
 * With the cheat below active, player `car+0x14` (torque output) peaked at
@@ -407,6 +410,11 @@ code; the effect on `car+0x14` was observed once with the cheat).
   — **its meaning (e.g. a gap to the player) is an unverified guess**;
 * record histogram over 400 entries: (b2>>3) {3: 90, 4: 291, 5: 18, 6: 1};
   b4 bit 6 set on 34 records;
+* the three sampled rivals' records in these terms: rival_id 5 `[250,27,43,28,3]`
+  → index a = 5 (threshold 0.0, factor 1.3), b4 bit 6 clear; rival_id 48
+  `[250,36,28,8,1]` → index a = 3 (threshold 0.0, factor 1.1), index b = 0
+  (slow table threshold `inf`), b4 bit 6 clear; "Iron Heart" (model 157)
+  rival_id not read;
 * other AI modes in `FUN_00176B40` call `FUN_00177480` / `FUN_001776D0` /
   `FUN_00177190`, in which the decompiled text shows no `|= 2` store (code
   reading only).
