@@ -38,6 +38,12 @@ files, no save files.
   2,999,999 m it forces engine 7 / exhaust 8 / body 5). `FUN_00212600`
   (`0x212600`) turns those into the shop's per-category max level with a
   clamp table.
+* **Rivals get a 1.3× torque "battle boost"** (`car+0x08` bit 1, applied in
+  `FUN_0015A5C0` after the wear factor). The AI sets it from a per-rival
+  5-byte behaviour record (`0x36EB30 + rival_id*5`, `rival_id = car+0x7EC`),
+  so the trigger differs per rival (gap threshold, some within 60 m). The
+  player never gets the flag. Cheat: `patch=0,EE,0015A624,word,24020002`
+  (`andi v0,v0,2` → `li v0,2`) → the 1.3× multiplier always applies.
 * **Turbo boost and wear**: the slider is not read by the wear code, but it
   does change the torque index (`car+0x64`), and the wear tier is computed
   from torque — so in mid-level builds the slider can bump the tier by one
@@ -58,14 +64,15 @@ Credit to **Jahhoo**, whose Japanese-language [NA-only playthrough article](http
 
 | File | Target | Contents |
 |---|---|---|
-| `cheats/SLUS-20189_C1760287.pnach` | PCSX2 2.x | No Tire Wear, No Engine/Performance Wear, All Parts Available |
-| `cheats/SLUS_201.89.cht` | PS2RD / OPL (`CHT/SLUS_201.89.cht`) | same three cheats in raw `ADDR VALUE` format |
+| `cheats/SLUS-20189_C1760287.pnach` | PCSX2 2.x | No Tire Wear, No Engine/Performance Wear, All Parts Available, Battle Boost |
+| `cheats/SLUS_201.89.cht` | PS2RD / OPL (`CHT/SLUS_201.89.cht`) | same cheats in raw `ADDR VALUE` format |
 
 | Cheat | Effect | What it patches |
 |---|---|---|
 | No Tire Wear | grip degradation becomes negligible | 4× `10000.0f` divisor loads in `FUN_0015E910` → `1e9f` |
 | No Engine / Performance Wear | engine wear becomes negligible | `30000.0f` load at `0x15E918` → `1e9f` |
 | All Parts Available | every tune category at its max level in the PARTS SHOP | 16 `lbu a0,…` at `0x21265C..0x21292C` → `addiu a0,zero,0xFF` |
+| Battle Boost | +30 % engine torque for the player (same 1.3× the rivals get) | `andi v0,v0,2` at `0x15A624` → `li v0,2` (always take the multiply) |
 
 All three are **code patches** — no save data, no progress bytes and no
 memory-card contents are touched, so they are temporary (RAM only) and load

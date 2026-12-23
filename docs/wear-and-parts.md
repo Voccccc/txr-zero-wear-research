@@ -338,3 +338,72 @@ Cheat files:
   `HWB_MODE_*` test-mode names with a table at `0x265700` and no code xrefs.
 * The US build is a localization of the JP *Shutokou Battle Zero* build; the
   JP test/dev strings were left in the ELF.
+
+---
+
+## 5. Rival battle boost (car+0x08 bit 1 → ×1.3 torque)
+
+Cars carry a per-frame flag at **`car+0x08` bit 1 (`0x2`)**. The physics
+update `FUN_0015A5C0` (`0x15A5C0`) computes the engine torque output into
+`car+0x14` and then multiplies it by 1.3 when the bit is set:
+
+```
+15A604  lwc1 f2, 0x3b4(s1)       ; engine wear
+15A614  sub.s f1, 1.0, f2
+15A618  mul.s f0, f1, f0         ; (1 - wear) * torque(rpm)
+15A61C  swc1 f0, 0x14(s1)
+15A620  lw   v0, 8(s1)           ; car+0x08 flags
+15A624  andi v0, v0, 2           ; bit 1
+15A628  beqz v0, 0x15A648
+15A630  lui  v0, 0x3FA6          ; 1.3f
+15A634  ori  v0, v0, 0x6666
+15A63C  lwc1 f0, 0x14(s1)
+15A640  mul.s f0, f0, f1         ; torque *= 1.3
+15A644  swc1 f0, 0x14(s1)
+```
+
+The flag is cleared and re-decided every frame by the AI speed logic
+`FUN_00176C90` (`0x176C90`; dispatcher `FUN_00176B40` by AI mode
+`*(int *)(ai+0x204) == 5`). It reads a **5-byte behaviour record per rival**
+at `0x36EB30 + rival_id * 5` (400 records; `rival_id = *(short *)(car+0x7EC)`,
+0..399; `-1` = player):
+
+| bytes | meaning |
+|---|---|
+| 0 | base target speed (km/h, 120..250) |
+| 2 bits 3-5 `(b2 & 0x3F) >> 3` | boost tier a (0..7): threshold `0x36EA80[a]`, factor `0x36EA84[a]` = `[inf,100,0,0,0,0,-50,-100]` / `[1.0,1.2,1.0,1.1,1.2,1.3,1.3,1.3]`. When the gap `fVar12 > threshold` → target speed ×factor, and if `b4 & 1` → **`car+0x08 |= 2`** |
+| 3 bits 0-2 `b3 & 7` | slow tier b: threshold `0x36EAC0[b]`, factor `0x36EAC4[b]` = `[inf,-50,-20,50,100,150,200,300]` / 0.9 → `fVar12 < -threshold` → target speed ×0.9 |
+| 4 bit 0 | boost allowed (set on all 400 records) |
+| 4 bit 6 | boost flag when gap < 60 m (34 rivals) |
+
+`fVar12 = *(int *)(ai + 0x4C + slot*4) * 10/32` — the gap to the player
+in metres-ish (`slot = *(int *)(ai + 8)`). Other AI modes
+(`FUN_00177480`, `FUN_001776D0`, `FUN_00177190`) never set the flag.
+
+So **each rival's boost profile is data**, not a boss/special-case branch:
+across the 400 records the boost tier histogram is {3: 90, 4: 291, 5: 18,
+6: 1} — most rivals (tier 4, threshold 0.0, ×1.3) boost whenever they are
+not ahead; a few tiers 5/6 boost even with a small lead; 34 rivals also
+boost when within 60 m. The same code path serves bosses and normal rivals.
+
+Live (PCSX2, 1004 HP Skyline):
+
+* **Boss battle** (rival model 157, "Iron Heart"): rival `car+0x08` =
+  `0x80200006` (bit 1 set) for the whole 6.7 s sampled; player
+  `0x80200000` (clear).
+* **Normal rival** (rival_id 5, record `[250,27,43,28,3]` → tier a = 5,
+  threshold 0.0, ×1.3): rival `car+0x08` was `0x80000004` from the start
+  until 5.7 s, then `0x80000006` (bit 1 on). The flag can therefore come
+  on and off during a race; the boss's record had it on from the start.
+
+### Cheat
+
+* pnach: `patch=0,EE,0015A624,word,24020002` (`andi v0,v0,2` → `li v0,2`)
+* PS2RD: `2015A624 24020002`
+
+The multiply then runs for every car every frame, so the player gets the
+same 1.3× engine torque the rivals can get. Verified: the word reads
+`0x24020002` in RAM, and the player's torque output peaked at **147.4** =
+1.3 × 113.7 (the car's MAX TORQUE) — without the multiplier `car+0x14`
+cannot exceed `car+0x64`. Writing `car+0x08 |= 2` directly does not work
+(the game rewrites the flag bits each frame) — it has to be the code patch.
